@@ -41,14 +41,32 @@ def same(field, want, got):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--parser", choices=["offline", "claude"], default="offline")
+    ap.add_argument("--parser", choices=["offline", "ollama", "ollama-hybrid", "claude", "claude-hybrid"], default="offline")
     ap.add_argument("--limit", type=int, default=0, help="only the first N cases")
     args = ap.parse_args()
 
-    if args.parser == "claude" and not agent.ai_status()["ai"]:
-        sys.exit(f"Claude is not set up: {agent.ai_status()['reason']}")
-    parse = (lambda note: agent.parse_note(note, TODAY)) if args.parser == "claude" else (lambda note: reader.read_note(note, TODAY))
-    label = f"claude ({agent.PARSE_MODEL})" if args.parser == "claude" else "offline rules (reader.py)"
+    if args.parser == "offline":
+        parse, label = (lambda note: reader.read_note(note, TODAY)), "offline rules (reader.py)"
+    else:
+        prov, hybrid = args.parser.split("-")[0], args.parser.endswith("-hybrid")
+        os.environ["DAILYLOG_PROVIDER"] = prov
+        if agent.provider() != prov:
+            sys.exit(f"{prov} is not available: {agent.ai_status().get('reason', '')}")
+        model = agent.OLLAMA_MODEL if prov == "ollama" else agent.PARSE_MODEL
+        # Model outputs are cached per note, so the hybrid run reuses the same answers instead of calling again.
+        cache_path = os.path.join(HERE, ".cache", f"{model.replace(':', '_')}.json")
+        cache = json.load(open(cache_path, encoding="utf-8")) if os.path.exists(cache_path) else {}
+
+        def parse(note):
+            key = "\n".join([agent.PARSE_SYSTEM, TODAY, note])
+            if key not in cache:
+                cache[key] = agent.parse_note(note, TODAY, hybrid=False)
+                os.makedirs(os.path.dirname(cache_path), exist_ok=True)
+                json.dump(cache, open(cache_path, "w", encoding="utf-8"))
+            out = cache[key]
+            return agent.merge_with_rules(out, reader.read_note(note, TODAY)) if hybrid else out
+
+        label = (f"local {model} (Ollama)" if prov == "ollama" else f"claude ({model})") + (" for category, rules for the rest" if hybrid else "")
 
     with open(os.path.join(HERE, "cases.jsonl"), encoding="utf-8") as f:
         cases = [json.loads(line) for line in f if line.strip()]

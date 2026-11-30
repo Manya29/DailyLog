@@ -2,7 +2,7 @@
 
 Write what you did in plain words, the way you'd message a teammate. Daily Log turns it into structured task records, keeps a timeline of your work, and writes your standup and weekly report for you.
 
-It runs only on your own computer (`127.0.0.1:4747`), and your entries never leave it unless you turn on the Claude API.
+It runs only on your own computer (`127.0.0.1:4747`), and it can run **completely free**, with a local AI model through [Ollama](https://ollama.com) or with no AI at all. Your entries never leave your computer unless you turn on the Claude API.
 
 ![Daily Log in light mode](docs/screenshot-light.png)
 
@@ -38,7 +38,9 @@ flowchart LR
     D --> S["store.py<br/>validate · redact · save"]
 ```
 
-**The agent (Ask box).** `agent.py` runs a tool-use loop on the Claude Messages API (`claude-opus-5-5` by default):
+**Providers.** `agent.py` picks one automatically: the Claude API if `ANTHROPIC_API_KEY` is set, otherwise a free local model through Ollama (`qwen2.5:3b` by default) if it's running, otherwise the offline rules. Set `DAILYLOG_PROVIDER` to force one.
+
+**The agent (Ask box).** `agent.py` runs a tool-use loop on Claude (Messages API, `claude-opus-5-5` by default) or on the local model (Ollama's `/api/chat` with tools):
 
 1. Claude gets the question, today's date and five tools. It decides which to call, and can call several at once.
 2. The server runs the tools against the local log and sends all results back in one message. A failing tool returns an error result, so the model can recover instead of crashing.
@@ -46,31 +48,41 @@ flowchart LR
 4. The page shows the answer plus the trace of tool calls, so you can see how it got there.
 
 **Guardrails.**
-- All tool schemas are `strict` (no extra or missing fields), and filters are enums, so the model can only ask for valid categories, environments and statuses.
+- All tool schemas are `strict` (no extra or missing fields), and filters are enums, so the model can only ask for valid categories, environments and statuses. Local models don't enforce schemas, so `fit_args` and `clean_entry` repair their output: they drop unknown fields, fill in missing ones and blank invalid values.
 - The agent can read the log but never writes to it. `propose_entries` only creates draft cards that you review and save yourself.
 - Secrets are redacted before anything is sent to Claude or saved.
 
-**Note parsing.** With Claude on, `parse_note` uses structured outputs (a JSON schema) with `claude-haiku-5-5`, so the reply is always valid JSON in the right shape. Without Claude, `reader.py` handles it: a rule-based reader that scores keyword patterns to pick a category and pulls out environment, CMS, region, ticket IDs, status, dates and times.
+**Note parsing.** There are three ways:
+- **Claude:** structured outputs (a JSON schema) with `claude-haiku-5-5`.
+- **Local model (hybrid):** `qwen2.5:3b` with a JSON schema decides the category and writes the title. The rules in `reader.py` supply status, environment, CMS, region, tickets and dates, which pattern matching gets right. This split came from the eval (below).
+- **Rules only:** `reader.py` scores keyword patterns to pick a category and pulls out the tags.
 
 **Other agents.** `log.py` is a small CLI (`add`, `list`, `delete`). The Claude Code skill in `claude-skill/SKILL.md` teaches a coding agent when to log work and to ask before adding anything.
 
-**Stack:** Python with the official `anthropic` SDK (optional; the app runs fully offline without it), the standard-library HTTP server, a single-page HTML/CSS/JavaScript front end, and `unittest`.
+**Stack:** Python with the official `anthropic` SDK and Ollama's REST API (both optional; the app runs fully offline without them), the standard-library HTTP server, a single-page HTML/CSS/JavaScript front end, and `unittest`.
 
 ## Evaluation
 
-`evals/cases.jsonl` holds 60 work notes written and labelled by hand, including Hinglish, multi-task notes and ambiguous cases. `evals/run_eval.py` runs a parser over them and scores 7 fields per entry: category, env, CMS, region, tickets, status and date.
+`evals/cases.jsonl` holds 60 work notes written and labelled by hand, including Hinglish, multi-task notes and ambiguous cases. `evals/run_eval.py` runs a parser over them and scores 7 fields per entry: category, env, CMS, region, tickets, status and date. These runs were on a laptop CPU (i5-1135G7, no GPU):
 
-| Parser | Field accuracy | Entries fully right | Category | Env / CMS / region / tickets / date | Status |
+| Parser | Field accuracy | Entries fully right | Category | Status | Time / note |
 |---|---|---|---|---|---|
-| Offline rules (`reader.py`) | 94.9% | 64.5% | 67.7% | 100% | 96.8% |
-| Claude (`claude-haiku-5-5`) | run `python evals/run_eval.py --parser claude` | | | | |
+| Rules only (`reader.py`) | 94.9% | 64.5% | 67.7% | 96.8% | <1 ms |
+| Local `qwen2.5:3b` alone | 86.6% | 40.3% | **82.3%** | 75.8% | ~9 s |
+| **Hybrid: local model for category, rules for the rest** | 94.5% | **77.4%** | **82.3%** | 91.9% | ~9 s |
 
-The rules are reliable for tags but weak on category: "deployed basic-auth config" counts as config, and "Raised PR for release/3-3-0" counts as deploy. Picking the category is where an LLM should help most, and the eval measures exactly that. Every run is added to `evals/results.md`, and each miss is saved for error analysis.
+**What the eval showed.** The 3B model is much better than the rules at *understanding* a note's category. But it's worse at copying explicit tags: it sometimes listed every environment, and it missed PR numbers. So the app gives each part to whichever one is better at it.
+
+**Avoiding overfitting.** The hybrid split was chosen on notes 1–30 only, then checked on held-out notes 31–60. On those held-out notes, entries fully right went from **61.3% (rules) to 80.6% (hybrid)**, a gain of 19 points that holds up on data the decision never saw. Every run is added to `evals/results.md`, and each miss is saved for error analysis.
 
 ```
-python evals/run_eval.py                   # offline baseline, free
-python evals/run_eval.py --parser claude   # 60 small API calls on Haiku
+python evals/run_eval.py                          # rules only, instant
+python evals/run_eval.py --parser ollama          # local model, free (~9 min on CPU)
+python evals/run_eval.py --parser ollama-hybrid   # reuses cached model answers, instant
+python evals/run_eval.py --parser claude          # needs ANTHROPIC_API_KEY
 ```
+
+**Agent check with the 3B model.** Three real questions, checked against the log data: one fully right, one half right, one wrong. The model often picks a too-narrow date range or stops before checking every part of the question. Small local models are fine for classification, but multi-step tool use needs a larger model (Claude, or a 7B+ local model). The loop, tools and guardrails stay the same.
 
 ## Tests
 
@@ -78,7 +90,7 @@ python evals/run_eval.py --parser claude   # 60 small API calls on Haiku
 python -m unittest discover -s tests
 ```
 
-These 12 tests cover the agent loop with a scripted fake Claude (tool calls, parallel results, tool errors, step cap, refusals, drafts never saved), the tools themselves and the offline reader. They need no network or API key.
+These 16 tests cover both agent loops (Claude and Ollama) with scripted fake models (tool calls, parallel results, tool errors, loose local-model arguments, step cap, refusals, drafts never saved), the hybrid merge, the tools and the offline reader. They need no network or API key.
 
 ## Start
 
@@ -87,6 +99,16 @@ Double-click `start.bat`, or the **Daily Log** shortcut on your Desktop. It find
 ```
 python server.py            # or start it by hand
 ```
+
+## Turn on free local AI (optional)
+
+Install [Ollama](https://ollama.com), then run:
+
+```
+ollama pull qwen2.5:3b
+```
+
+Start Daily Log while Ollama is running, and the status pill shows **Local AI agent on**. It needs about 3 GB of free RAM. To try a bigger model, set `DAILYLOG_OLLAMA_MODEL` (for example `qwen2.5:7b`).
 
 ## Turn on Claude (optional)
 

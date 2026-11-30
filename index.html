@@ -305,6 +305,7 @@ let editingId = null;
 let selDay = today();
 let filter = "all";
 let aiOn = false;
+let aiName = "Claude";
 let serverOk = true;
 
 function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove("show"), 2200); }
@@ -327,8 +328,9 @@ async function load() {
 async function checkAi() {
   let s = {};
   try { s = await api("GET", "/api/status"); aiOn = !!s.ai; } catch { aiOn = false; }
+  aiName = s.provider === "ollama" ? `Local AI (${s.model})` : "Claude";
   $("#ai-dot").classList.toggle("on", aiOn);
-  $("#ai-label").textContent = aiOn ? "Claude agent on" : "Offline reader";
+  $("#ai-label").textContent = aiOn ? (s.provider === "ollama" ? "Local AI agent on" : "Claude agent on") : "Offline reader";
   $("#ai-pill").title = aiOn ? `Notes: ${s.model}. Ask box: ${s.agent_model} with tools.` : `${s.reason || "Server not running"}. The offline reader works without it.`;
 }
 
@@ -336,12 +338,12 @@ async function checkAi() {
 async function readNote() {
   const note = $("#note").value.trim();
   if (!note) { toast("Write what you worked on first"); $("#note").focus(); return; }
-  const btn = $("#parse-btn"); btn.disabled = true; btn.textContent = aiOn ? "Claude is reading…" : "Reading…";
+  const btn = $("#parse-btn"); btn.disabled = true; btn.textContent = aiOn ? `${aiName} is reading…` : "Reading…";
   const base = selDay;
   let out = null;
   if (aiOn) {
     try { out = await api("POST", "/api/ai/parse", { text: note, today: base }); }
-    catch (err) { toast(`Claude could not read it (${err.message}). Used offline reader.`); }
+    catch (err) { toast(`${aiName} could not read it (${err.message}). Used offline reader.`); }
   }
   if (!Array.isArray(out) || !out.length) {
     try { out = await api("POST", "/api/parse", { text: note, today: base }); }
@@ -550,13 +552,13 @@ async function writeWith(kind) {
   const out = $("#out"); $("#results").innerHTML = "";
   const local = kind === "standup" ? standupLocal() : weeklyLocal();
   if (!aiOn) { out.value = local; return; }
-  out.value = "Claude is writing…";
+  out.value = `${aiName} is writing…`;
   const since = addDays(today(), kind === "standup" ? -7 : -6);
   const instruction = kind === "standup"
     ? `Write my daily standup for ${today()} in three short sections: Yesterday, Today, Blockers. Yesterday = my last logged working day before today.`
     : `Write a weekly status report for my manager covering ${since} to ${today()}: one-line summary, then grouped bullets (deployments by CMS/env/region, tickets and PRs, config, incidents), then open items.`;
   try { out.value = (await api("POST", "/api/ai/write", { instruction, entries: entries.filter((e) => e.date >= since) })).text; }
-  catch (err) { out.value = local; toast(`Claude unavailable (${err.message}). Showing offline version.`); }
+  catch (err) { out.value = local; toast(`${aiName} unavailable (${err.message}). Showing offline version.`); }
 }
 function search(q) {
   const words = q.toLowerCase().split(/\s+/).filter((w) => w && !["last", "when", "did", "i", "the", "what", "kab", "kiya", "?"].includes(w));
@@ -570,21 +572,21 @@ $("#ask-form").addEventListener("submit", async (ev) => {
   $("#results").innerHTML = hits.map((e) => `<li><button type="button" data-day="${e.date}"><span class="d">${fmtDay(e.date, { day: "2-digit", month: "short" })}</span><span>${esc(e.title)}</span></button></li>`).join("");
   $("#trace").innerHTML = ""; $("#trace").hidden = true;
   if (aiOn) {
-    $("#out").value = "Claude is working through your log…";
+    $("#out").value = `${aiName} is working through your log…`;
     try {
       const r = await api("POST", "/api/ai/agent", { question: q, today: today() });
       $("#out").value = r.text;
       if (r.steps.length) {
         $("#trace").hidden = false;
-        $("#trace").innerHTML = `<li class="trace-h">How Claude got there · ${r.steps.length} tool ${r.steps.length === 1 ? "call" : "calls"}</li>` +
+        $("#trace").innerHTML = `<li class="trace-h">How ${esc(aiName)} got there · ${r.steps.length} tool ${r.steps.length === 1 ? "call" : "calls"}</li>` +
           r.steps.map((st, i) => `<li class="${st.error ? "err" : ""}"><b>${i + 1}</b><code>${esc(st.tool)}</code><span>${esc(Object.entries(st.input).filter(([, v]) => v !== "" && !(Array.isArray(v) && !v.length) && typeof v !== "object").map(([k, v]) => `${k}: ${v}`).join(", "))}</span><em>${esc(st.summary)}</em></li>`).join("");
       }
       if (r.drafts.length) {
         drafts = r.drafts.map((d) => ({ ...blank(), ...d })); editingId = null; renderDrafts();
-        toast(`Claude drafted ${r.drafts.length} ${r.drafts.length === 1 ? "entry" : "entries"}. Check and save them above.`);
+        toast(`${aiName} drafted ${r.drafts.length} ${r.drafts.length === 1 ? "entry" : "entries"}. Check and save them above.`);
       }
     } catch (err) {
-      $("#out").value = `Claude is unavailable (${err.message}). ` + (hits.length ? `${hits.length} matching entries below.` : "No matching entries.");
+      $("#out").value = `${aiName} is unavailable (${err.message}). ` + (hits.length ? `${hits.length} matching entries below.` : "No matching entries.");
     }
   } else $("#out").value = hits.length ? `${hits.length} matching ${hits.length === 1 ? "entry" : "entries"} (newest first). Click one to open that day.` : `No entries match "${q}".`;
 });

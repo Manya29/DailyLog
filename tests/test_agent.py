@@ -125,6 +125,52 @@ class AgentLoopTest(TempStore):
             self.assertEqual(sorted(schema["required"]), sorted(schema["properties"]))
 
 
+class OllamaLoopTest(TempStore):
+    def test_local_model_calls_tools_then_answers(self):
+        replies = [
+            {"role": "assistant", "content": "", "tool_calls": [
+                # Local models often send loose arguments: missing fields, wrong types, bad enum values.
+                {"function": {"name": "search_entries", "arguments": {"query": "PR 30620", "limit": "5", "env": "staging"}}},
+            ]},
+            {"role": "assistant", "content": "You raised PR 30620 on 28 Nov."},
+        ]
+        sent = []
+
+        def chat(payload):
+            sent.append({**payload, "messages": list(payload["messages"])})
+            return replies.pop(0)
+
+        out = agent.run_agent_ollama("When did I raise PR 30620?", "2026-11-30", chat=chat)
+        self.assertEqual(out["text"], "You raised PR 30620 on 28 Nov.")
+        self.assertEqual(out["steps"][0]["summary"], "1 matching entries")
+        self.assertEqual(out["steps"][0]["input"]["env"], "")  # invalid enum blanked, not passed through
+        self.assertEqual(out["steps"][0]["input"]["limit"], 5)
+        tool_msg = sent[1]["messages"][-1]
+        self.assertEqual((tool_msg["role"], tool_msg["tool_name"]), ("tool", "search_entries"))
+        self.assertEqual(sent[0]["tools"][0]["function"]["name"], "search_entries")
+
+    def test_clean_entry_fixes_loose_output(self):
+        e = agent.clean_entry({"title": "x", "category": "deployment", "env": "PROD", "cms": ["agent", "Foo"],
+                               "region": ["san"], "status": "finished", "extra": 1}, "2026-11-30")
+        self.assertEqual((e["category"], e["env"], e["cms"], e["region"], e["status"], e["date"]),
+                         ("other", ["prod"], ["Agent"], ["SAN"], "done", "2026-11-30"))
+        self.assertNotIn("extra", e)
+
+
+class HybridTest(unittest.TestCase):
+    def test_model_category_rules_tags(self):
+        model = [{"title": "Deployed config to Agent preprod", "details": "", "category": "deploy", "status": "blocked",
+                  "env": ["dev", "uat"], "cms": [], "region": [], "tickets": [], "date": "2026-11-30", "time": ""}]
+        rules = reader.read_note("Deployed basic-auth config to Agent preprod SAN", "2026-11-30")
+        [e] = agent.merge_with_rules(model, rules)
+        self.assertEqual((e["category"], e["title"]), ("deploy", "Deployed config to Agent preprod"))  # from the model
+        self.assertEqual((e["status"], e["env"], e["cms"], e["region"]), ("done", ["preprod"], ["Agent"], ["SAN"]))  # rules
+
+    def test_different_split_keeps_model(self):
+        model = [{"title": "a"}, {"title": "b"}]
+        self.assertIs(agent.merge_with_rules(model, [{"title": "a b"}]), model)
+
+
 class ToolsTest(TempStore):
     def test_stats(self):
         s = agent.tool_get_stats("2026-11-27", "2026-11-30")

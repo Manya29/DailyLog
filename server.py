@@ -62,7 +62,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"text": agent.write_text(b.get("instruction", ""), b.get("entries", []))})
             if self.path == "/api/ai/agent":
                 b = self._body()
-                return self._send(200, agent.run_agent(b.get("question", ""), b.get("today")))
+                return self._send(200, agent.answer(b.get("question", ""), b.get("today")))
         except _API_ERRORS as e:
             return self._send(502, {"error": getattr(e, "message", None) or str(e)})
         except Exception as e:  # noqa: BLE001
@@ -86,7 +86,7 @@ if __name__ == "__main__":
     srv = ThreadingHTTPServer((HOST, PORT), Handler)
     url = f"http://{HOST}:{PORT}"
     st = agent.ai_status()
-    print(f"Daily Log running at {url}  (AI: {'Claude on' if st['ai'] else 'offline reader - ' + st['reason']})")
+    print(f"Daily Log running at {url}  (AI: {st['provider'] + ' ' + st['model'] if st['ai'] else 'offline reader - ' + st['reason']})")
     if "--no-browser" not in sys.argv:
         webbrowser.open(url)
     try:

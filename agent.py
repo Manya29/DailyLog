@@ -1,22 +1,30 @@
-"""Claude features for Daily Log: note parsing, report writing, and a tool-using agent over the log.
+"""AI features for Daily Log: note parsing, report writing, and a tool-using agent over the log.
 
-Everything here is optional. Without the `anthropic` package or credentials the app uses reader.py
-and the browser's templates instead.
+Two providers, picked automatically (override with DAILYLOG_PROVIDER=claude|ollama|offline):
+  claude  - the Claude API, when the `anthropic` package and ANTHROPIC_API_KEY are present
+  ollama  - a free local model through Ollama (default qwen2.5:3b), when Ollama is running
+Without either, the app uses reader.py and the browser's templates instead.
 """
 import json
 import os
+import time
+import urllib.error
+import urllib.request
 from collections import Counter
 from datetime import date
 
+import reader
 import store
 
 try:
     import anthropic
-except ImportError:  # the app still works offline without the SDK
+except ImportError:  # the app still works without the SDK
     anthropic = None
 
 PARSE_MODEL = os.environ.get("DAILYLOG_MODEL", "claude-haiku-5-5")
 AGENT_MODEL = os.environ.get("DAILYLOG_AGENT_MODEL", "claude-opus-5-5")
+OLLAMA_URL = os.environ.get("DAILYLOG_OLLAMA_URL", "http://127.0.0.1:11434")
+OLLAMA_MODEL = os.environ.get("DAILYLOG_OLLAMA_MODEL", "qwen2.5:3b")
 MAX_STEPS = 8  # hard cap on model turns per question
 
 ENVS = ["dev", "uat", "preprod", "prod"]
@@ -28,12 +36,44 @@ class AgentError(Exception):
     pass
 
 
+def _claude_ready():
+    return anthropic is not None and bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
+
+
+_ollama_seen = {"at": 0.0, "ok": False}
+
+
+def _ollama_ready():
+    """Is Ollama running with the model pulled? Cached for 30 seconds."""
+    if time.time() - _ollama_seen["at"] < 30:
+        return _ollama_seen["ok"]
+    ok = False
+    try:
+        with urllib.request.urlopen(f"{OLLAMA_URL}/api/tags", timeout=2) as r:
+            names = {m.get("name") for m in json.load(r).get("models", [])}
+        ok = OLLAMA_MODEL in names or f"{OLLAMA_MODEL}:latest" in names
+    except (OSError, ValueError):
+        pass
+    _ollama_seen.update(at=time.time(), ok=ok)
+    return ok
+
+
+def provider():
+    pref = os.environ.get("DAILYLOG_PROVIDER", "auto").lower()
+    if pref in ("auto", "claude") and _claude_ready():
+        return "claude"
+    if pref in ("auto", "ollama") and _ollama_ready():
+        return "ollama"
+    return None
+
+
 def ai_status():
-    if anthropic is None:
-        return {"ai": False, "reason": "Install the SDK first: py -m pip install anthropic"}
-    if not (os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN")):
-        return {"ai": False, "reason": "Set ANTHROPIC_API_KEY, then start Daily Log again"}
-    return {"ai": True, "model": PARSE_MODEL, "agent_model": AGENT_MODEL}
+    p = provider()
+    if p == "claude":
+        return {"ai": True, "provider": "claude", "model": PARSE_MODEL, "agent_model": AGENT_MODEL}
+    if p == "ollama":
+        return {"ai": True, "provider": "ollama", "model": OLLAMA_MODEL, "agent_model": OLLAMA_MODEL}
+    return {"ai": False, "reason": f"No AI found. Start Ollama with {OLLAMA_MODEL}, or set ANTHROPIC_API_KEY"}
 
 
 _client = None
@@ -42,10 +82,27 @@ _client = None
 def client():
     global _client
     if _client is None:
-        if not ai_status()["ai"]:
+        if not _claude_ready():
             raise AgentError("Claude is not set up")
         _client = anthropic.Anthropic(timeout=120.0, max_retries=2)
     return _client
+
+
+def ollama_chat(payload, timeout=300):
+    """One call to Ollama's /api/chat (non-streaming). Returns the reply message dict."""
+    body = json.dumps({"model": OLLAMA_MODEL, "stream": False, "keep_alive": "10m",
+                       "options": {"temperature": 0, "num_ctx": 8192}, **payload}).encode()
+    req = urllib.request.Request(f"{OLLAMA_URL}/api/chat", data=body, headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            data = json.load(r)
+    except urllib.error.HTTPError as e:
+        raise AgentError(f"Ollama error {e.code}: {e.read().decode(errors='replace')[:200]}") from e
+    except OSError as e:
+        raise AgentError(f"Can't reach Ollama at {OLLAMA_URL}: {e}") from e
+    if data.get("error"):
+        raise AgentError(f"Ollama: {data['error']}")
+    return data.get("message") or {}
 
 
 def _text(resp):
@@ -79,41 +136,92 @@ ENTRY_SCHEMA = {
 PARSE_SYSTEM = """You turn a software engineer's quick work note into structured log entries.
 The engineer works on three Drupal CMS sites (Agent, Consumer, 4Business) on Azure AKS, in regions SAN and NE,
 across environments dev, uat, preprod (also called tst) and prod ("live" means prod).
-Make one entry per distinct task. Notes may be in English or Hinglish ("aaj" = today, "kal" = yesterday).
+Make one entry per distinct task (usually one per line). Notes may be in English or Hinglish ("aaj" = today, "kal" = yesterday).
+
 Categories: deploy (releases, helm, rollouts, rollbacks of a release), cron (scheduled jobs), ticket (work on a
 ticket or story), pr (raising, reviewing or merging pull requests), config (settings, credentials, secrets, scaling),
 incident (outages, bugs, errors and their fixes), meeting, learning (reading, training, POCs), other.
 Status: done unless the note says it is ongoing (in-progress), waiting on someone (blocked) or reverted (rolled-back).
-"All CMS" means all three. "Both regions" means SAN and NE.
-Never copy passwords, tokens or keys into any field."""
+
+Tagging rules:
+- env, cms and region: only values the note actually names. If the note doesn't name one, use an empty list [].
+  "All CMS" means all three CMS. "Both regions" means SAN and NE. Never list values just because they exist.
+- tickets: every ticket id like OPS-123 and every pull request, written as "PR <number>".
+- date: today's date unless the note says yesterday/kal. time: HH:MM if the note gives a time, else "".
+Never copy passwords, tokens or keys into any field.
+
+Example. Note: "Reviewed PR 41200 for Consumer; kal Agent uat SAN pe deploy kiya"
+Entries: [{"title": "Reviewed PR 41200 for Consumer", "details": "", "category": "pr", "env": [], "cms": ["Consumer"],
+"region": [], "tickets": ["PR 41200"], "status": "done", "date": "<today>", "time": ""},
+{"title": "Deployed Agent to uat SAN", "details": "", "category": "deploy", "env": ["uat"], "cms": ["Agent"],
+"region": ["SAN"], "tickets": [], "status": "done", "date": "<yesterday>", "time": ""}]"""
 
 
-def parse_note(text, today):
+NOTE_SCHEMA = {
+    "type": "object",
+    "properties": {"entries": {"type": "array", "items": ENTRY_SCHEMA}},
+    "required": ["entries"],
+    "additionalProperties": False,
+}
+
+
+def clean_entry(e, today=""):
+    """Keep only known fields and allowed values. Local models don't always follow the schema exactly."""
+    e = e if isinstance(e, dict) else {}
+    lst = lambda v: list(dict.fromkeys(v if isinstance(v, list) else ([v] if isinstance(v, str) and v else [])))  # noqa: E731
+    pick = lambda v, ok: [x for x in lst(v) if x in ok]  # noqa: E731
+    cms = {c.lower(): c for c in CMSES}
+    return {
+        "title": str(e.get("title") or "").strip()[:160],
+        "details": str(e.get("details") or "").strip(),
+        "category": e.get("category") if e.get("category") in store.CATEGORIES else "other",
+        "env": pick([str(x).lower() for x in lst(e.get("env"))], ENVS),
+        "cms": [cms[str(x).lower()] for x in lst(e.get("cms")) if str(x).lower() in cms],
+        "region": pick([str(x).upper() for x in lst(e.get("region"))], REGIONS),
+        "tickets": [str(x).strip() for x in lst(e.get("tickets")) if str(x).strip()],
+        "status": e.get("status") if e.get("status") in store.STATUSES else "done",
+        "date": str(e.get("date") or today),
+        "time": str(e.get("time") or ""),
+    }
+
+
+def parse_note(text, today, hybrid=True):
+    """Note -> entries. With the local model, `hybrid` combines it with the rules (merge_with_rules)."""
+    user = f"Today is {today}.\n\nNote:\n{store.redact(text)}"
+    if provider() == "ollama":
+        msg = ollama_chat({"format": NOTE_SCHEMA, "messages": [
+            {"role": "system", "content": PARSE_SYSTEM + "\nReply with JSON only: {\"entries\": [...]}."},
+            {"role": "user", "content": user}]})
+        try:
+            raw = json.loads(msg.get("content") or "{}").get("entries", [])
+        except ValueError as e:
+            raise AgentError("The local model returned invalid JSON") from e
+        model = [clean_entry(e, today) for e in raw]
+        return merge_with_rules(model, reader.read_note(text, today)) if hybrid else model
     resp = client().messages.create(
         model=PARSE_MODEL,
         max_tokens=4000,
         system=PARSE_SYSTEM,
-        output_config={
-            "effort": "low",
-            "format": {"type": "json_schema", "schema": {
-                "type": "object",
-                "properties": {"entries": {"type": "array", "items": ENTRY_SCHEMA}},
-                "required": ["entries"],
-                "additionalProperties": False,
-            }},
-        },
-        messages=[{"role": "user", "content": f"Today is {today}.\n\nNote:\n{store.redact(text)}"}],
+        output_config={"effort": "low", "format": {"type": "json_schema", "schema": NOTE_SCHEMA}},
+        messages=[{"role": "user", "content": user}],
     )
     return json.loads(_text(resp))["entries"]
 
 
+WRITE_SYSTEM = ("You write concise work updates for a DevOps/Drupal engineer from their own log entries. "
+                "Plain text, short bullet points, no preamble. Never include secrets.")
+
+
 def write_text(instruction, entries):
+    user = f"{instruction}\n\nLog entries (JSON):\n{json.dumps(entries)}"
+    if provider() == "ollama":
+        msg = ollama_chat({"messages": [{"role": "system", "content": WRITE_SYSTEM}, {"role": "user", "content": user}]})
+        return (msg.get("content") or "").strip()
     resp = client().messages.create(
         model=PARSE_MODEL,
         max_tokens=4000,
-        system=("You write concise work updates for a DevOps/Drupal engineer from their own log entries. "
-                "Plain text, short bullet points, no preamble. Never include secrets."),
-        messages=[{"role": "user", "content": f"{instruction}\n\nLog entries (JSON):\n{json.dumps(entries)}"}],
+        system=WRITE_SYSTEM,
+        messages=[{"role": "user", "content": user}],
     )
     return _text(resp)
 
@@ -229,7 +337,37 @@ def tool_get_day(date):
     return {"date": date, "entries": [_brief(e) for e in rows]}
 
 
+TOOL_BY_NAME = {t["name"]: t for t in TOOLS}
+
+
+def fit_args(name, args):
+    """Make a tool call match its schema: drop unknown fields, fill missing ones, blank invalid enum values.
+
+    Claude's `strict` tools already guarantee this; local models need the help.
+    """
+    if name not in TOOL_BY_NAME:
+        raise ValueError(f"Unknown tool: {name}. Available: {', '.join(TOOL_BY_NAME)}")
+    if isinstance(args, str):
+        args = json.loads(args or "{}")
+    props = TOOL_BY_NAME[name]["input_schema"]["properties"]
+    out = {}
+    for key, spec in props.items():
+        v = (args or {}).get(key)
+        if spec["type"] == "integer":
+            try:
+                out[key] = int(v)
+            except (TypeError, ValueError):
+                out[key] = 20
+        elif spec["type"] == "array":
+            out[key] = v if isinstance(v, list) else []
+        else:
+            v = "" if v is None else str(v)
+            out[key] = v if "enum" not in spec or v in spec["enum"] else ""
+    return out
+
+
 def run_tool(name, args, drafts):
+    args = fit_args(name, args)
     if name == "search_entries":
         return tool_search_entries(**args)
     if name == "get_stats":
@@ -239,8 +377,10 @@ def run_tool(name, args, drafts):
     if name == "get_day":
         return tool_get_day(**args)
     if name == "propose_entries":
-        new = [{**e, "title": store.redact(e.get("title", "")), "details": store.redact(e.get("details", ""))}
-               for e in args.get("entries", [])]
+        new = []
+        for e in args.get("entries", []):
+            e = clean_entry(e, date.today().isoformat())
+            new.append({**e, "title": store.redact(e["title"]), "details": store.redact(e["details"])})
         drafts.extend(new)
         return {"drafted": len(new), "note": "Shown to the user as drafts. Nothing is saved until they confirm."}
     raise ValueError(f"Unknown tool: {name}")
@@ -261,6 +401,14 @@ def _summary(name, result):
 AGENT_SYSTEM = """You are the assistant inside Daily Log, one software engineer's personal work journal.
 You can only see the log through your tools, so look things up before answering and never invent entries.
 Plan briefly, then call tools; you can call several at once when they don't depend on each other.
+Which tool to use:
+- A period ("last 7 days", "this week", "in November"): search_entries with date_from and date_to, and get_stats
+  for counts. Work out the dates from today's date.
+- One specific day: get_day.
+- Anything open, pending or blocked: list_open_items.
+- A ticket, PR, CMS, environment or topic: search_entries with a query or filters.
+If the question has several parts, call a tool for each part before you answer. Don't say you will check
+something later: check it now, then answer.
 Answer in plain text: one or two sentences, or a few short bullets. Mention dates like "12 Nov" and ticket or PR ids
 when they help. If the log has nothing relevant, say so.
 When the user asks you to log or add work, call propose_entries. The entries become drafts the user reviews in the app,
@@ -321,3 +469,59 @@ def run_agent(question, today=None, llm=None):
     if resp.stop_reason == "max_tokens":
         text += "\n\n(Answer cut off.)"
     return {"text": text or "Done.", "steps": steps, "drafts": drafts, "model": AGENT_MODEL}
+
+
+def run_agent_ollama(question, today=None, chat=None):
+    """Same agent as run_agent, on a local Ollama model. `chat` is ollama_chat; tests pass a fake."""
+    chat = chat or ollama_chat
+    today = today or date.today().isoformat()
+    weekday = date.fromisoformat(today).strftime("%A")
+    tools = [{"type": "function", "function": {"name": t["name"], "description": t["description"],
+                                               "parameters": t["input_schema"]}} for t in TOOLS]
+    messages = [{"role": "system", "content": AGENT_SYSTEM},
+                {"role": "user", "content": f"Today is {weekday}, {today}.\n\n{question}"}]
+    steps, drafts = [], []
+    for _ in range(MAX_STEPS):
+        msg = chat({"messages": messages, "tools": tools})
+        calls = msg.get("tool_calls") or []
+        messages.append({"role": "assistant", "content": msg.get("content") or "", "tool_calls": calls})
+        if not calls:
+            return {"text": (msg.get("content") or "").strip() or "Done.", "steps": steps, "drafts": drafts,
+                    "model": OLLAMA_MODEL}
+        for c in calls:
+            fn = c.get("function") or {}
+            name = fn.get("name", "")
+            step = {"tool": name, "input": fn.get("arguments") or {}, "summary": "", "error": False}
+            try:
+                out = run_tool(name, step["input"], drafts)
+                step["input"] = fit_args(name, step["input"])
+                step["summary"] = _summary(name, out)
+                content = json.dumps(out)
+            except Exception as e:  # noqa: BLE001 - the model sees the error and can recover
+                step.update(summary=str(e), error=True)
+                content = f"Error: {e}"
+            steps.append(step)
+            messages.append({"role": "tool", "tool_name": name, "content": content})
+    return {"text": f"I stopped after {MAX_STEPS} steps without a final answer. Try a narrower question.",
+            "steps": steps, "drafts": drafts, "model": OLLAMA_MODEL}
+
+
+def answer(question, today=None):
+    """Run the agent on whichever provider is available."""
+    p = provider()
+    if p == "claude":
+        return run_agent(question, today)
+    if p == "ollama":
+        return run_agent_ollama(question, today)
+    raise AgentError("No AI provider is available")
+
+
+def merge_with_rules(model_entries, rule_entries):
+    """Hybrid parse for the local model: it decides the category and writes the title and details, and the rules
+    supply everything pattern matching gets right (status, env, CMS, region, tickets, date, time).
+    Chosen on eval notes 1-30 and measured on held-out notes 31-60 (see README).
+    Used only when both split the note into the same number of tasks; otherwise the model's entries stand."""
+    if len(model_entries) != len(rule_entries):
+        return model_entries
+    return [{**r, "category": m["category"], "title": m["title"] or r["title"], "details": m["details"] or r["details"]}
+            for m, r in zip(model_entries, rule_entries)]
