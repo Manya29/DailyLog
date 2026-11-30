@@ -175,6 +175,14 @@ header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content:
 .results { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
 .results li button { width: 100%; text-align: left; border: 1px solid var(--line); background: var(--sunk); border-radius: var(--r); padding: 7px 11px; cursor: pointer; display: flex; gap: 10px; align-items: baseline; }
 .results li .d { font: 600 17px/1 var(--f-hand); color: var(--hand); white-space: nowrap; }
+.trace { list-style: none; margin: 0 0 12px; padding: 10px 12px; border: 1.5px dashed var(--line); border-radius: var(--r); display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.trace .trace-h { font: 600 18px/1.1 var(--f-hand); color: var(--hand); }
+.trace li:not(.trace-h) { display: grid; grid-template-columns: 20px auto minmax(0, 1fr); gap: 2px 8px; align-items: baseline; }
+.trace b { width: 20px; height: 20px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-size: 11px; display: grid; place-items: center; }
+.trace code { font: 500 12px var(--f-mono); }
+.trace span { color: var(--muted); overflow-wrap: anywhere; }
+.trace em { grid-column: 2 / -1; font-style: normal; color: var(--ink); }
+.trace li.err em { color: var(--danger); }
 
 .toast { position: fixed; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%) translateY(20px); background: var(--ink); color: var(--bg); padding: 10px 18px; border-radius: 999px; font-size: 14px; opacity: 0; pointer-events: none; transition: .2s; box-shadow: var(--shadow); }
 .toast.show { opacity: 1; transform: translateX(-50%); }
@@ -263,6 +271,7 @@ header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content:
           <button class="btn" type="submit">Go</button>
         </form>
         <textarea class="out" id="out" placeholder="Your standup, weekly report or answers show up here." spellcheck="false"></textarea>
+        <ol class="trace" id="trace" hidden></ol>
         <ul class="results" id="results"></ul>
       </section>
     </div>
@@ -316,84 +325,11 @@ async function load() {
   render();
 }
 async function checkAi() {
-  try { const s = await api("GET", "/api/status"); aiOn = s.ai; } catch { aiOn = false; }
+  let s = {};
+  try { s = await api("GET", "/api/status"); aiOn = !!s.ai; } catch { aiOn = false; }
   $("#ai-dot").classList.toggle("on", aiOn);
-  $("#ai-label").textContent = aiOn ? "Claude AI on" : "Offline parser";
-  $("#ai-pill").title = aiOn ? "Notes and reports are written by Claude" : "Set ANTHROPIC_API_KEY before start.bat to let Claude read notes. Offline parser works without it.";
-}
-
-/* ---------- Offline note reader (the local agent) ---------- */
-const CAT_RULES = {
-  incident: [/\b(incident|outage|down|hotfix|sev\s?\d|p1|p2|rca|root cause|issue|bug|error|fix(ed)?|broken|failing)\b/g, /\broll(ed)?\s?back\b/g],
-  cron: [/\b(cron|crontab|scheduler|scheduled job|job schedule)\b/g],
-  deploy: [/\b(deploy(ed|ment)?|pipeline|helm|rollout|rolled out|release[ds]?|upgrade[ds]?|image|build \d+|aks|pods?)\b/g],
-  pr: [/\b(pr|pull request|merge[ds]?|review(ed)?|approv(ed|al)|commit(ted)?|branch)\b/g],
-  config: [/\b(config(uration)?|creds?|credentials?|password|rotat(e|ed|ion)|secret|apim|settings?|env var|basic[- ]?auth|key vault)\b/g],
-  meeting: [/\b(meeting|call|sync|standup|discussion|discussed|kt|demo|connect|catch ?up)\b/g],
-  learning: [/\b(learn(t|ed)?|read|explored?|poc|research(ed)?|studied|documentation|docs)\b/g],
-  ticket: [/\b(ticket|jira|story|task|sr|cr)\b/g],
-};
-const CAT_PRIORITY = ["cron", "incident", "deploy", "pr", "config", "ticket", "meeting", "learning"];
-
-function readOne(raw, baseDay) {
-  let text = raw.replace(/^[-*•\d.)\s]+/, "").trim();
-  const low = text.toLowerCase();
-  const e = { title: "", details: "", category: "other", env: [], cms: [], region: [], tickets: [], status: "done", date: baseDay, time: "" };
-
-  const noPre = low.replace(/\bpre-?prod(uction)?\b|\btst\b/g, " ");
-  if (/\bpre-?prod(uction)?\b|\btst\b/.test(low)) e.env.push("preprod");
-  if (/\bprod(uction)?\b|\blive\b/.test(noPre)) e.env.push("prod");
-  if (/\buat\b/.test(low)) e.env.push("uat");
-  if (/\bdev\b/.test(low)) e.env.push("dev");
-
-  if (/\ball (3|three) cms\b|\ball cms\b/.test(low)) e.cms.push(...CMSES);
-  else {
-    if (/\bagent\b/.test(low)) e.cms.push("Agent");
-    if (/\bconsumer\b/.test(low)) e.cms.push("Consumer");
-    if (/\b4\s?business\b|\bbusiness\b|\b4b\b/.test(low)) e.cms.push("4Business");
-  }
-  if (/\bboth regions?\b|\bsan\s*(\+|and|&|\/)\s*ne\b|\bne\s*(\+|and|&|\/)\s*san\b/.test(low)) e.region.push("SAN", "NE");
-  else {
-    if (/\bsan\b/.test(low)) e.region.push("SAN");
-    if (/\bne\b/.test(low)) e.region.push("NE");
-  }
-
-  const tix = new Set();
-  (text.match(/\b[A-Z][A-Z0-9]{1,9}-\d+\b/g) || []).forEach((t) => tix.add(t));
-  for (const m of text.matchAll(/\bPR\s*#?\s*(\d{2,})\b/gi)) tix.add(`PR ${m[1]}`);
-  e.tickets = [...tix];
-
-  let best = null, bestScore = 0;
-  for (const c of CAT_PRIORITY) {
-    const score = CAT_RULES[c].reduce((s, re) => s + (low.match(re) || []).length, 0);
-    if (score > bestScore) { best = c; bestScore = score; }
-  }
-  if (!best && e.tickets.some((t) => !t.startsWith("PR "))) best = "ticket";
-  e.category = best || "other";
-
-  if (/\broll(ed)?\s?back\b|\breverted\b/.test(low)) e.status = "rolled-back";
-  else if (/\bblocked\b|\bwaiting (for|on)\b|\bstuck\b|\bdependency\b/.test(low)) e.status = "blocked";
-  else if (/\bpending\b|\bwip\b|\bin progress\b|\bworking on\b|\bstarted\b|\bongoing\b|\bcontinu(e|ing)\b|\btomorrow\b/.test(low)) e.status = "in-progress";
-
-  if (/\byesterday\b|\bkal\b/.test(low)) e.date = addDays(baseDay, -1);
-  let tm = text.match(/\b([01]?\d|2[0-3]):([0-5]\d)\b/);
-  if (tm) e.time = `${pad(tm[1])}:${tm[2]}`;
-  else if ((tm = low.match(/\b(1[0-2]|0?[1-9])\s?(am|pm)\b/))) {
-    let h = Number(tm[1]) % 12; if (tm[2] === "pm") h += 12; e.time = `${pad(h)}:00`;
-  }
-
-  let title = text.replace(/^(today|aaj|yesterday|kal)\b[,:]?\s*/i, "").replace(/^(i|maine|we)\s+/i, "");
-  title = title.replace(/\bpassword\s*[:=]\s*\S+/gi, "password [redacted]");
-  if (title.length > 80) {
-    const cut = title.slice(0, 80);
-    e.details = title;
-    title = cut.slice(0, cut.lastIndexOf(" ") > 40 ? cut.lastIndexOf(" ") : 80) + "…";
-  }
-  e.title = title.charAt(0).toUpperCase() + title.slice(1);
-  return e;
-}
-function readLocal(note, baseDay) {
-  return note.split(/\n+|;\s+/).map((s) => s.trim()).filter((s) => s.length > 2).map((s) => readOne(s, baseDay));
+  $("#ai-label").textContent = aiOn ? "Claude agent on" : "Offline reader";
+  $("#ai-pill").title = aiOn ? `Notes: ${s.model}. Ask box: ${s.agent_model} with tools.` : `${s.reason || "Server not running"}. The offline reader works without it.`;
 }
 
 /* ---------- Composer ---------- */
@@ -407,7 +343,10 @@ async function readNote() {
     try { out = await api("POST", "/api/ai/parse", { text: note, today: base }); }
     catch (err) { toast(`Claude could not read it (${err.message}). Used offline reader.`); }
   }
-  if (!Array.isArray(out) || !out.length) out = readLocal(note, base);
+  if (!Array.isArray(out) || !out.length) {
+    try { out = await api("POST", "/api/parse", { text: note, today: base }); }
+    catch { toast("Can't reach the server. Run start.bat first."); btn.disabled = false; btn.textContent = "Read my note"; return; }
+  }
   drafts = out.map((d) => ({ ...blank(), ...d, date: d.date || base }));
   editingId = null;
   btn.disabled = false; btn.textContent = "Read my note";
@@ -629,10 +568,24 @@ $("#ask-form").addEventListener("submit", async (ev) => {
   const q = $("#ask-input").value.trim(); if (!q) return;
   const hits = search(q);
   $("#results").innerHTML = hits.map((e) => `<li><button type="button" data-day="${e.date}"><span class="d">${fmtDay(e.date, { day: "2-digit", month: "short" })}</span><span>${esc(e.title)}</span></button></li>`).join("");
+  $("#trace").innerHTML = ""; $("#trace").hidden = true;
   if (aiOn) {
-    $("#out").value = "Claude is looking through your log…";
-    try { $("#out").value = (await api("POST", "/api/ai/write", { instruction: `Answer this question from my work log, citing dates: ${q}`, entries: entries.slice(0, 400) })).text; }
-    catch { $("#out").value = hits.length ? `${hits.length} matching entries below.` : "No matching entries."; }
+    $("#out").value = "Claude is working through your log…";
+    try {
+      const r = await api("POST", "/api/ai/agent", { question: q, today: today() });
+      $("#out").value = r.text;
+      if (r.steps.length) {
+        $("#trace").hidden = false;
+        $("#trace").innerHTML = `<li class="trace-h">How Claude got there · ${r.steps.length} tool ${r.steps.length === 1 ? "call" : "calls"}</li>` +
+          r.steps.map((st, i) => `<li class="${st.error ? "err" : ""}"><b>${i + 1}</b><code>${esc(st.tool)}</code><span>${esc(Object.entries(st.input).filter(([, v]) => v !== "" && !(Array.isArray(v) && !v.length) && typeof v !== "object").map(([k, v]) => `${k}: ${v}`).join(", "))}</span><em>${esc(st.summary)}</em></li>`).join("");
+      }
+      if (r.drafts.length) {
+        drafts = r.drafts.map((d) => ({ ...blank(), ...d })); editingId = null; renderDrafts();
+        toast(`Claude drafted ${r.drafts.length} ${r.drafts.length === 1 ? "entry" : "entries"}. Check and save them above.`);
+      }
+    } catch (err) {
+      $("#out").value = `Claude is unavailable (${err.message}). ` + (hits.length ? `${hits.length} matching entries below.` : "No matching entries.");
+    }
   } else $("#out").value = hits.length ? `${hits.length} matching ${hits.length === 1 ? "entry" : "entries"} (newest first). Click one to open that day.` : `No entries match "${q}".`;
 });
 $("#results").addEventListener("click", (ev) => { const b = ev.target.closest("[data-day]"); if (b) { selDay = b.dataset.day; render(); window.scrollTo({ top: 0, behavior: "smooth" }); } });

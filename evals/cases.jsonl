@@ -1,0 +1,60 @@
+{"id": 1, "note": "Deployed basic-auth config to Agent preprod SAN and NE, Postman 200 ok", "expected": [{"category": "deploy", "env": ["preprod"], "cms": ["Agent"], "region": ["SAN", "NE"]}]}
+{"id": 2, "note": "Raised PR 30620 for 4Business release/3-3-0", "expected": [{"category": "pr", "cms": ["4Business"], "tickets": ["PR 30620"]}]}
+{"id": 3, "note": "Fixed the cron job for Consumer prod at 4pm", "expected": [{"category": "cron", "env": ["prod"], "cms": ["Consumer"]}]}
+{"id": 4, "note": "Standup and sprint planning with the team", "expected": [{"category": "meeting"}]}
+{"id": 5, "note": "Read docs on AKS pod autoscaling", "expected": [{"category": "learning"}]}
+{"id": 6, "note": "Rotated APIM credentials for Consumer UAT", "expected": [{"category": "config", "env": ["uat"], "cms": ["Consumer"]}]}
+{"id": 7, "note": "Investigating 502 errors on Agent prod NE, waiting for infra team", "expected": [{"category": "incident", "env": ["prod"], "cms": ["Agent"], "region": ["NE"], "status": "blocked"}]}
+{"id": 8, "note": "Working on OPS-1423 search reindex for Consumer", "expected": [{"category": "ticket", "cms": ["Consumer"], "tickets": ["OPS-1423"], "status": "in-progress"}]}
+{"id": 9, "note": "Rolled back release 3.2.1 on 4Business prod SAN after login errors", "expected": [{"category": "deploy", "env": ["prod"], "cms": ["4Business"], "region": ["SAN"], "status": "rolled-back"}]}
+{"id": 10, "note": "Reviewed and approved PR 30588", "expected": [{"category": "pr", "tickets": ["PR 30588"]}]}
+{"id": 11, "note": "kal Consumer dev pe helm upgrade kiya", "expected": [{"category": "deploy", "env": ["dev"], "cms": ["Consumer"], "date": -1}]}
+{"id": 12, "note": "aaj Agent tst SAN me config change kiya, basic auth enable", "expected": [{"category": "config", "env": ["preprod"], "cms": ["Agent"], "region": ["SAN"]}]}
+{"id": 13, "note": "Merged PR 30711 into release branch for Agent", "expected": [{"category": "pr", "cms": ["Agent"], "tickets": ["PR 30711"]}]}
+{"id": 14, "note": "Updated Redis settings for 4Business dev", "expected": [{"category": "config", "env": ["dev"], "cms": ["4Business"]}]}
+{"id": 15, "note": "Hotfix deployed to Consumer production both regions, OPS-881", "expected": [{"category": "deploy", "env": ["prod"], "cms": ["Consumer"], "region": ["SAN", "NE"], "tickets": ["OPS-881"]}]}
+{"id": 16, "note": "KT session with new joiner on the deployment pipeline", "expected": [{"category": "meeting"}]}
+{"id": 17, "note": "Started migrating cron schedules to Kubernetes CronJobs for all CMS", "expected": [{"category": "cron", "cms": ["Agent", "Consumer", "4Business"], "status": "in-progress"}]}
+{"id": 18, "note": "Blocked on DB access for UAT, raised ticket OPS-902", "expected": [{"category": "ticket", "env": ["uat"], "tickets": ["OPS-902"], "status": "blocked"}]}
+{"id": 19, "note": "Closed OPS-874 cache issue on Agent", "expected": [{"category": "ticket", "cms": ["Agent"], "tickets": ["OPS-874"]}]}
+{"id": 20, "note": "Demo of the new search to the product team", "expected": [{"category": "meeting"}]}
+{"id": 21, "note": "Explored Drupal 11 upgrade path, POC still ongoing", "expected": [{"category": "learning", "status": "in-progress"}]}
+{"id": 22, "note": "Deployed build 482 to Agent UAT NE", "expected": [{"category": "deploy", "env": ["uat"], "cms": ["Agent"], "region": ["NE"]}]}
+{"id": 23, "note": "Consumer prod site down for 10 min, restarted pods, RCA pending", "expected": [{"category": "incident", "env": ["prod"], "cms": ["Consumer"], "status": "in-progress"}]}
+{"id": 24, "note": "Key Vault secret rotation for 4Business prod SAN", "expected": [{"category": "config", "env": ["prod"], "cms": ["4Business"], "region": ["SAN"]}]}
+{"id": 25, "note": "Yesterday raised PR 30650 for the Consumer hotfix", "expected": [{"category": "pr", "cms": ["Consumer"], "tickets": ["PR 30650"], "date": -1}]}
+{"id": 26, "note": "Pipeline failing on Agent dev, waiting for the DevOps team", "expected": [{"category": "incident", "env": ["dev"], "cms": ["Agent"], "status": "blocked"}]}
+{"id": 27, "note": "Code review for PR 30699 and PR 30702", "expected": [{"category": "pr", "tickets": ["PR 30699", "PR 30702"]}]}
+{"id": 28, "note": "Deployed Consumer uat\nCall with QA about the regression", "expected": [{"category": "deploy", "env": ["uat"], "cms": ["Consumer"]}, {"category": "meeting"}]}
+{"id": 29, "note": "Fixed broken image styles on 4Business preprod", "expected": [{"category": "incident", "env": ["preprod"], "cms": ["4Business"]}]}
+{"id": 30, "note": "Set up new env vars for Agent dev and uat", "expected": [{"category": "config", "env": ["dev", "uat"], "cms": ["Agent"]}]}
+{"id": 31, "note": "Learning Terraform basics", "expected": [{"category": "learning"}]}
+{"id": 32, "note": "Sitemap cron not running on Consumer prod NE, fixed the timezone", "expected": [{"category": "cron", "env": ["prod"], "cms": ["Consumer"], "region": ["NE"]}]}
+{"id": 33, "note": "Helm rollout of Agent 3.4.0 to preprod and prod, SAN + NE", "expected": [{"category": "deploy", "env": ["preprod", "prod"], "cms": ["Agent"], "region": ["SAN", "NE"]}]}
+{"id": 34, "note": "Sync with the architect about caching strategy", "expected": [{"category": "meeting"}]}
+{"id": 35, "note": "OPS-950 content migration script, about 60% done", "expected": [{"category": "ticket", "tickets": ["OPS-950"], "status": "in-progress"}]}
+{"id": 36, "note": "Approved PR 30733 for 4B", "expected": [{"category": "pr", "cms": ["4Business"], "tickets": ["PR 30733"]}]}
+{"id": 37, "note": "Deployment to Consumer live SAN completed", "expected": [{"category": "deploy", "env": ["prod"], "cms": ["Consumer"], "region": ["SAN"]}]}
+{"id": 38, "note": "Configured basic-auth on all CMS in uat", "expected": [{"category": "config", "env": ["uat"], "cms": ["Agent", "Consumer", "4Business"]}]}
+{"id": 39, "note": "Waiting for client sign-off before the Agent prod deploy", "expected": [{"category": "deploy", "env": ["prod"], "cms": ["Agent"], "status": "blocked"}]}
+{"id": 40, "note": "Restarted the stuck cron worker on 4Business dev", "expected": [{"category": "cron", "env": ["dev"], "cms": ["4Business"]}]}
+{"id": 41, "note": "Rollback of Consumer UAT release, reverted to 3.1.9", "expected": [{"category": "deploy", "env": ["uat"], "cms": ["Consumer"], "status": "rolled-back"}]}
+{"id": 42, "note": "Wrote documentation for the deploy runbook", "expected": [{"category": "other"}]}
+{"id": 43, "note": "Lunch and learn on Azure Front Door", "expected": [{"category": "learning"}]}
+{"id": 44, "note": "Investigated a memory leak in Agent preprod pods", "expected": [{"category": "incident", "env": ["preprod"], "cms": ["Agent"]}]}
+{"id": 45, "note": "Updated SSL certificate config for Consumer prod", "expected": [{"category": "config", "env": ["prod"], "cms": ["Consumer"]}]}
+{"id": 46, "note": "1:1 with my manager", "expected": [{"category": "meeting"}]}
+{"id": 47, "note": "Ticket OPS-990: fixing broken footer links for Consumer, in progress", "expected": [{"category": "ticket", "cms": ["Consumer"], "tickets": ["OPS-990"], "status": "in-progress"}]}
+{"id": 48, "note": "Deployed 4Business to dev; Raised PR 30801 for Agent", "expected": [{"category": "deploy", "env": ["dev"], "cms": ["4Business"]}, {"category": "pr", "cms": ["Agent"], "tickets": ["PR 30801"]}]}
+{"id": 49, "note": "Newsletter cron moved to 6am on Agent prod", "expected": [{"category": "cron", "env": ["prod"], "cms": ["Agent"]}]}
+{"id": 50, "note": "Discussed the release plan for next sprint", "expected": [{"category": "meeting"}]}
+{"id": 51, "note": "maine Agent uat pe PR 30815 merge kiya", "expected": [{"category": "pr", "env": ["uat"], "cms": ["Agent"], "tickets": ["PR 30815"]}]}
+{"id": 52, "note": "Scaled Consumer prod pods from 3 to 5 in NE", "expected": [{"category": "config", "env": ["prod"], "cms": ["Consumer"], "region": ["NE"]}]}
+{"id": 53, "note": "Created Jira story OPS-1001 for search improvements", "expected": [{"category": "ticket", "tickets": ["OPS-1001"]}]}
+{"id": 54, "note": "Smoke tested Consumer preprod after the deploy, all green", "expected": [{"category": "deploy", "env": ["preprod"], "cms": ["Consumer"]}]}
+{"id": 55, "note": "Preprod SAN config sync for 4Business, waiting on approval", "expected": [{"category": "config", "env": ["preprod"], "cms": ["4Business"], "region": ["SAN"], "status": "blocked"}]}
+{"id": 56, "note": "Watched AKS networking training videos", "expected": [{"category": "learning"}]}
+{"id": 57, "note": "Prod incident on Agent: login failing for 20 min, rolled back", "expected": [{"category": "incident", "env": ["prod"], "cms": ["Agent"], "status": "rolled-back"}]}
+{"id": 58, "note": "Updated the cron expression for Consumer cache warmup on dev", "expected": [{"category": "cron", "env": ["dev"], "cms": ["Consumer"]}]}
+{"id": 59, "note": "Raised PR 30840 to bump the PHP version, review pending", "expected": [{"category": "pr", "tickets": ["PR 30840"], "status": "in-progress"}]}
+{"id": 60, "note": "Retro meeting", "expected": [{"category": "meeting"}]}
