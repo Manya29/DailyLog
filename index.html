@@ -1,0 +1,646 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Daily Log</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a shift logbook. Left = write + today's timeline, right = week at a glance + assistant. */
+:root {
+  --bg: #ECEFF2; --surface: #FFFFFF; --sunk: #F5F7F9; --ink: #17202A; --muted: #5C6878; --line: #D8DDE4;
+  --accent: #1E6B62; --accent-soft: #DCEFEB; --signal: #B4540A; --danger: #B42318;
+  --c-deploy: #1E6B62; --c-cron: #6D4BC2; --c-ticket: #2563A8; --c-pr: #3F4FB8; --c-config: #A16207;
+  --c-incident: #B42318; --c-meeting: #5C6878; --c-learning: #3F7A2C; --c-other: #8A94A3;
+  --h0: #E1E5EA; --h1: #BFDCD6; --h2: #7FBDB2; --h3: #3A9283; --h4: #1E6B62;
+  --f-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --f-body: "Instrument Sans", "Segoe UI", system-ui, sans-serif;
+  --f-mono: "JetBrains Mono", Consolas, "Cascadia Mono", monospace;
+  --r: 10px; color-scheme: light;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #11151B; --surface: #192029; --sunk: #141A21; --ink: #E5E9EF; --muted: #92A0B2; --line: #2A333F;
+  --accent: #4DB3A3; --accent-soft: #173A36; --signal: #F0A23B; --danger: #F2705F;
+  --c-deploy: #4DB3A3; --c-cron: #A68BF0; --c-ticket: #6AA8EC; --c-pr: #8D9BF2; --c-config: #E3B341;
+  --c-incident: #F2705F; --c-meeting: #9AA6B6; --c-learning: #7CC46A; --c-other: #6E7A8A;
+  --h0: #1F2731; --h1: #1D4943; --h2: #26705F; --h3: #3A9C88; --h4: #5FD0B9; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #11151B; --surface: #192029; --sunk: #141A21; --ink: #E5E9EF; --muted: #92A0B2; --line: #2A333F;
+  --accent: #4DB3A3; --accent-soft: #173A36; --signal: #F0A23B; --danger: #F2705F;
+  --c-deploy: #4DB3A3; --c-cron: #A68BF0; --c-ticket: #6AA8EC; --c-pr: #8D9BF2; --c-config: #E3B341;
+  --c-incident: #F2705F; --c-meeting: #9AA6B6; --c-learning: #7CC46A; --c-other: #6E7A8A;
+  --h0: #1F2731; --h1: #1D4943; --h2: #26705F; --h3: #3A9C88; --h4: #5FD0B9; color-scheme: dark; }
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--f-body); }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.wrap { max-width: 1240px; margin: 0 auto; padding-block: 28px 60px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+
+header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 26px; }
+.brand { display: flex; flex-direction: column; gap: 2px; }
+.brand small { font: 500 12px var(--f-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.brand h1 { margin: 0; font: 700 clamp(28px, 4vw, 40px)/1.05 var(--f-display); letter-spacing: -.02em; text-wrap: balance; }
+.brand h1 span { color: var(--accent); }
+.hdr-right { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); font-size: 13px; color: var(--muted); }
+.pill b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+.dot.on { background: var(--accent); }
+.iconbtn { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 5px 11px; cursor: pointer; font-size: 13px; color: var(--muted); }
+.iconbtn:hover { color: var(--ink); }
+
+.grid { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 22px; align-items: start; }
+@media (max-width: 900px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+.col { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 18px; min-width: 0; }
+.panel h2 { margin: 0 0 12px; font: 600 12px var(--f-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+
+/* Composer */
+.composer textarea { width: 100%; min-height: 92px; resize: vertical; border: 1px solid var(--line); border-radius: 8px; background: var(--sunk); padding: 12px 14px; line-height: 1.5; }
+.composer textarea::placeholder { color: var(--muted); }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.row.end { justify-content: space-between; margin-top: 10px; }
+.hint { font-size: 12.5px; color: var(--muted); }
+.hint kbd { font: 11px var(--f-mono); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; }
+.btn { border: 1px solid var(--line); background: var(--surface); padding: 8px 14px; border-radius: 8px; cursor: pointer; font-weight: 500; }
+.btn:hover { border-color: var(--muted); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+.btn.primary:hover { filter: brightness(1.08); }
+.btn.ghost { border-color: transparent; background: transparent; color: var(--muted); }
+.btn.ghost:hover { color: var(--ink); }
+.btn:disabled { opacity: .55; cursor: progress; }
+
+/* Draft / edit cards */
+.drafts { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; }
+.draft { border: 1px dashed var(--accent); border-radius: 8px; padding: 14px; background: var(--sunk); display: grid; gap: 10px; }
+.draft .f-title { width: 100%; font-weight: 600; border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 7px 10px; }
+.draft textarea { width: 100%; min-height: 44px; resize: vertical; border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 7px 10px; font-size: 14px; }
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+.fields label { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: var(--muted); letter-spacing: .04em; text-transform: uppercase; }
+.fields input, .fields select { border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 6px 8px; font-size: 14px; text-transform: none; letter-spacing: 0; color: var(--ink); min-width: 0; }
+.toggles { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.toggles .lbl { font-size: 11.5px; color: var(--muted); letter-spacing: .04em; text-transform: uppercase; margin-right: 4px; min-width: 56px; }
+.tg { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 3px 10px; font-size: 13px; cursor: pointer; color: var(--muted); }
+.tg[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--ink); }
+
+/* Day timeline */
+.daybar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.daybar .day { font: 700 22px/1.1 var(--f-display); letter-spacing: -.01em; }
+.daybar .day small { display: block; font: 500 12px var(--f-mono); color: var(--muted); letter-spacing: .06em; margin-top: 3px; }
+.filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.fchip { border: 1px solid var(--line); background: transparent; border-radius: 999px; padding: 3px 10px; font-size: 12.5px; cursor: pointer; color: var(--muted); display: inline-flex; gap: 6px; align-items: center; }
+.fchip i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
+.fchip[aria-pressed="true"] { color: var(--ink); border-color: var(--ink); }
+.timeline { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.ev { display: grid; grid-template-columns: 54px 18px minmax(0, 1fr); gap: 0 10px; }
+.ev .t { font: 500 13px var(--f-mono); color: var(--muted); padding-top: 3px; text-align: right; font-variant-numeric: tabular-nums; }
+.ev .rail { position: relative; display: flex; justify-content: center; }
+.ev .rail::before { content: ""; position: absolute; top: 0; bottom: 0; width: 2px; background: var(--line); }
+.ev:first-child .rail::before { top: 10px; }
+.ev:last-child .rail::before { bottom: calc(100% - 10px); }
+.ev .rail b { position: relative; width: 12px; height: 12px; margin-top: 5px; border-radius: 3px; background: var(--cat); box-shadow: 0 0 0 3px var(--surface); }
+.ev .body { padding-bottom: 18px; min-width: 0; }
+.ev .ttl { font-weight: 600; font-size: 15.5px; overflow-wrap: anywhere; }
+.ev .det { color: var(--muted); font-size: 14px; margin-top: 2px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; align-items: center; }
+.tag { font: 500 11.5px var(--f-mono); padding: 1px 7px; border-radius: 4px; border: 1px solid var(--line); color: var(--muted); letter-spacing: .02em; }
+.tag.cat { color: var(--cat); border-color: currentColor; }
+.tag.env-prod { background: var(--danger); border-color: var(--danger); color: var(--surface); font-weight: 600; }
+.tag.env-preprod { color: var(--signal); border-color: var(--signal); }
+.tag.st-blocked, .tag.st-rolled-back { color: var(--danger); border-color: var(--danger); }
+.tag.st-in-progress { color: var(--signal); border-style: dashed; border-color: var(--signal); }
+.tag.src { border-style: dotted; }
+.ev .acts { display: inline-flex; gap: 2px; margin-left: auto; opacity: 0; transition: opacity .15s; }
+.ev:hover .acts, .ev:focus-within .acts { opacity: 1; }
+@media (hover: none) { .ev .acts { opacity: 1; } }
+.ev .acts button { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 12.5px; padding: 2px 6px; border-radius: 4px; }
+.ev .acts button:hover { color: var(--ink); background: var(--sunk); }
+.empty { border: 1px dashed var(--line); border-radius: 8px; padding: 22px; text-align: center; color: var(--muted); font-size: 14px; }
+
+/* Week stats */
+.stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.stat { background: var(--sunk); border-radius: 8px; padding: 10px 12px; }
+.stat .n { font: 700 26px/1 var(--f-display); font-variant-numeric: tabular-nums; }
+.stat .l { font-size: 12.5px; color: var(--muted); margin-top: 4px; }
+.stat.prod .n { color: var(--danger); }
+.catbar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; margin-top: 14px; background: var(--sunk); }
+.catbar span { background: var(--cat); }
+.catlegend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; font-size: 12.5px; color: var(--muted); }
+.catlegend i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; background: var(--cat); margin-right: 5px; }
+
+/* Heatmap */
+.heat-scroll { overflow-x: auto; }
+.heat { display: grid; grid-auto-flow: column; grid-template-rows: 14px repeat(7, 13px); gap: 3px; width: max-content; }
+.heat .m { font: 10px var(--f-mono); color: var(--muted); grid-row: 1; white-space: nowrap; }
+.heat .c { width: 13px; height: 13px; border-radius: 3px; background: var(--h0); border: 0; padding: 0; cursor: pointer; }
+.heat .c.l1 { background: var(--h1); } .heat .c.l2 { background: var(--h2); } .heat .c.l3 { background: var(--h3); } .heat .c.l4 { background: var(--h4); }
+.heat .c.sel { outline: 2px solid var(--ink); outline-offset: 1px; }
+.heat .c.future { visibility: hidden; }
+.heat-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; font-size: 12px; color: var(--muted); gap: 8px; flex-wrap: wrap; }
+.scale { display: inline-flex; gap: 3px; align-items: center; }
+.scale i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+
+/* Assistant */
+.asst .row { margin-bottom: 10px; }
+.ask { display: flex; gap: 8px; margin-bottom: 10px; }
+.ask input { flex: 1; min-width: 0; border: 1px solid var(--line); background: var(--sunk); border-radius: 8px; padding: 8px 12px; }
+.out { width: 100%; min-height: 170px; border: 1px solid var(--line); border-radius: 8px; background: var(--sunk); padding: 12px; font: 13px/1.6 var(--f-mono); white-space: pre-wrap; overflow-wrap: anywhere; resize: vertical; }
+.results { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.results li button { width: 100%; text-align: left; border: 1px solid var(--line); background: var(--sunk); border-radius: 6px; padding: 7px 10px; cursor: pointer; display: flex; gap: 10px; }
+.results li .d { font: 12px var(--f-mono); color: var(--muted); white-space: nowrap; padding-top: 1px; }
+
+.toast { position: fixed; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%) translateY(20px); background: var(--ink); color: var(--bg); padding: 9px 16px; border-radius: 8px; font-size: 14px; opacity: 0; pointer-events: none; transition: .2s; }
+.toast.show { opacity: 1; transform: translateX(-50%); }
+.offline { background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 8px; padding: 10px 12px; font-size: 13.5px; margin-bottom: 16px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <small id="today-label">Today</small>
+      <h1>Daily <span>Log</span></h1>
+    </div>
+    <div class="hdr-right">
+      <span class="pill" title="Weekdays in a row with at least one entry">Streak <b id="streak">0</b> days</span>
+      <span class="pill" id="ai-pill"><span class="dot" id="ai-dot"></span><span id="ai-label">Checking AI…</span></span>
+      <button class="iconbtn" id="theme-btn" type="button">Theme: system</button>
+    </div>
+  </header>
+
+  <div id="server-warning" class="offline" hidden>Server is not running, so nothing can be saved. Double-click <b>start.bat</b> in the DailyLog folder, then reload this page.</div>
+
+  <div class="grid">
+    <div class="col">
+      <section class="panel composer" aria-labelledby="composer-h">
+        <h2 id="composer-h">What did you work on?</h2>
+        <textarea id="note" placeholder="e.g. Deployed basic-auth config to Agent preprod SAN and NE, Postman 200 ok&#10;Raised PR 30620 for 4Business release/3-3-0&#10;Fixed the cron job for Consumer prod at 4pm"></textarea>
+        <div class="row end">
+          <span class="hint">One task per line. <kbd>Ctrl</kbd>+<kbd>Enter</kbd> to read it.</span>
+          <div class="row">
+            <button class="btn ghost" id="manual-btn" type="button">Add manually</button>
+            <button class="btn primary" id="parse-btn" type="button">Read my note</button>
+          </div>
+        </div>
+        <div class="drafts" id="drafts"></div>
+        <div class="row end" id="draft-actions" hidden>
+          <span class="hint" id="draft-hint"></span>
+          <div class="row">
+            <button class="btn ghost" id="discard-btn" type="button">Discard</button>
+            <button class="btn primary" id="save-btn" type="button">Save to log</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="day-h">
+        <div class="daybar">
+          <div class="day" id="day-h">Today<small id="day-sub"></small></div>
+          <div class="row">
+            <button class="btn" id="prev-day" type="button" aria-label="Previous day">‹</button>
+            <button class="btn" id="today-btn" type="button">Today</button>
+            <button class="btn" id="next-day" type="button" aria-label="Next day">›</button>
+          </div>
+        </div>
+        <div class="filters" id="filters"></div>
+        <ul class="timeline" id="timeline"></ul>
+      </section>
+    </div>
+
+    <div class="col">
+      <section class="panel" aria-labelledby="week-h">
+        <h2 id="week-h">Last 7 days</h2>
+        <div class="stats" id="stats"></div>
+        <div class="catbar" id="catbar"></div>
+        <div class="catlegend" id="catlegend"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="heat-h">
+        <h2 id="heat-h">Activity, last 20 weeks</h2>
+        <div class="heat-scroll"><div class="heat" id="heat"></div></div>
+        <div class="heat-foot">
+          <span id="heat-total"></span>
+          <span class="scale">Less <i style="background:var(--h0)"></i><i style="background:var(--h1)"></i><i style="background:var(--h2)"></i><i style="background:var(--h3)"></i><i style="background:var(--h4)"></i> More</span>
+        </div>
+      </section>
+
+      <section class="panel asst" aria-labelledby="asst-h">
+        <h2 id="asst-h">Assistant</h2>
+        <div class="row">
+          <button class="btn" id="standup-btn" type="button">Standup update</button>
+          <button class="btn" id="weekly-btn" type="button">Weekly report</button>
+          <button class="btn ghost" id="copy-btn" type="button">Copy</button>
+        </div>
+        <form class="ask" id="ask-form">
+          <input id="ask-input" placeholder="Search or ask: last prod deploy, PR 30620, Consumer…" autocomplete="off">
+          <button class="btn" type="submit">Go</button>
+        </form>
+        <textarea class="out" id="out" placeholder="Your standup, weekly report or answers show up here." spellcheck="false"></textarea>
+        <ul class="results" id="results"></ul>
+      </section>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+const CATS = {
+  deploy: "Deployment", cron: "Cron job", ticket: "Ticket", pr: "PR / Review", config: "Config",
+  incident: "Incident / Fix", meeting: "Meeting", learning: "Learning", other: "Other"
+};
+const ENVS = ["dev", "uat", "preprod", "prod"];
+const CMSES = ["Agent", "Consumer", "4Business"];
+const REGIONS = ["SAN", "NE"];
+const STATUSES = { "done": "Done", "in-progress": "In progress", "blocked": "Blocked", "rolled-back": "Rolled back" };
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const pad = (n) => String(n).padStart(2, "0");
+const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const fromIso = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+const addDays = (s, n) => { const d = fromIso(s); d.setDate(d.getDate() + n); return iso(d); };
+const nowTime = () => { const d = new Date(); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const fmtDay = (s, opts = { weekday: "long", day: "numeric", month: "long" }) => fromIso(s).toLocaleDateString("en-GB", opts);
+const today = () => iso(new Date());
+
+let entries = [];
+let drafts = [];
+let editingId = null;
+let selDay = today();
+let filter = "all";
+let aiOn = false;
+let serverOk = true;
+
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove("show"), 2200); }
+
+/* ---------- API ---------- */
+async function api(method, path, body) {
+  const r = await fetch(path, { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(data.error || r.statusText); e.status = r.status; throw e; }
+  return data;
+}
+async function load() {
+  try {
+    entries = await api("GET", "/api/entries");
+    serverOk = true;
+  } catch { serverOk = false; entries = []; }
+  $("#server-warning").hidden = serverOk;
+  render();
+}
+async function checkAi() {
+  try { const s = await api("GET", "/api/status"); aiOn = s.ai; } catch { aiOn = false; }
+  $("#ai-dot").classList.toggle("on", aiOn);
+  $("#ai-label").textContent = aiOn ? "Claude AI on" : "Offline parser";
+  $("#ai-pill").title = aiOn ? "Notes and reports are written by Claude" : "Set ANTHROPIC_API_KEY before start.bat to let Claude read notes. Offline parser works without it.";
+}
+
+/* ---------- Offline note reader (the local agent) ---------- */
+const CAT_RULES = {
+  incident: [/\b(incident|outage|down|hotfix|sev\s?\d|p1|p2|rca|root cause|issue|bug|error|fix(ed)?|broken|failing)\b/g, /\broll(ed)?\s?back\b/g],
+  cron: [/\b(cron|crontab|scheduler|scheduled job|job schedule)\b/g],
+  deploy: [/\b(deploy(ed|ment)?|pipeline|helm|rollout|rolled out|release[ds]?|upgrade[ds]?|image|build \d+|aks|pods?)\b/g],
+  pr: [/\b(pr|pull request|merge[ds]?|review(ed)?|approv(ed|al)|commit(ted)?|branch)\b/g],
+  config: [/\b(config(uration)?|creds?|credentials?|password|rotat(e|ed|ion)|secret|apim|settings?|env var|basic[- ]?auth|key vault)\b/g],
+  meeting: [/\b(meeting|call|sync|standup|discussion|discussed|kt|demo|connect|catch ?up)\b/g],
+  learning: [/\b(learn(t|ed)?|read|explored?|poc|research(ed)?|studied|documentation|docs)\b/g],
+  ticket: [/\b(ticket|jira|story|task|sr|cr)\b/g],
+};
+const CAT_PRIORITY = ["cron", "incident", "deploy", "pr", "config", "ticket", "meeting", "learning"];
+
+function readOne(raw, baseDay) {
+  let text = raw.replace(/^[-*•\d.)\s]+/, "").trim();
+  const low = text.toLowerCase();
+  const e = { title: "", details: "", category: "other", env: [], cms: [], region: [], tickets: [], status: "done", date: baseDay, time: "" };
+
+  const noPre = low.replace(/\bpre-?prod(uction)?\b|\btst\b/g, " ");
+  if (/\bpre-?prod(uction)?\b|\btst\b/.test(low)) e.env.push("preprod");
+  if (/\bprod(uction)?\b|\blive\b/.test(noPre)) e.env.push("prod");
+  if (/\buat\b/.test(low)) e.env.push("uat");
+  if (/\bdev\b/.test(low)) e.env.push("dev");
+
+  if (/\ball (3|three) cms\b|\ball cms\b/.test(low)) e.cms.push(...CMSES);
+  else {
+    if (/\bagent\b/.test(low)) e.cms.push("Agent");
+    if (/\bconsumer\b/.test(low)) e.cms.push("Consumer");
+    if (/\b4\s?business\b|\bbusiness\b|\b4b\b/.test(low)) e.cms.push("4Business");
+  }
+  if (/\bboth regions?\b|\bsan\s*(\+|and|&|\/)\s*ne\b|\bne\s*(\+|and|&|\/)\s*san\b/.test(low)) e.region.push("SAN", "NE");
+  else {
+    if (/\bsan\b/.test(low)) e.region.push("SAN");
+    if (/\bne\b/.test(low)) e.region.push("NE");
+  }
+
+  const tix = new Set();
+  (text.match(/\b[A-Z][A-Z0-9]{1,9}-\d+\b/g) || []).forEach((t) => tix.add(t));
+  for (const m of text.matchAll(/\bPR\s*#?\s*(\d{2,})\b/gi)) tix.add(`PR ${m[1]}`);
+  e.tickets = [...tix];
+
+  let best = null, bestScore = 0;
+  for (const c of CAT_PRIORITY) {
+    const score = CAT_RULES[c].reduce((s, re) => s + (low.match(re) || []).length, 0);
+    if (score > bestScore) { best = c; bestScore = score; }
+  }
+  if (!best && e.tickets.some((t) => !t.startsWith("PR "))) best = "ticket";
+  e.category = best || "other";
+
+  if (/\broll(ed)?\s?back\b|\breverted\b/.test(low)) e.status = "rolled-back";
+  else if (/\bblocked\b|\bwaiting (for|on)\b|\bstuck\b|\bdependency\b/.test(low)) e.status = "blocked";
+  else if (/\bpending\b|\bwip\b|\bin progress\b|\bworking on\b|\bstarted\b|\bongoing\b|\bcontinu(e|ing)\b|\btomorrow\b/.test(low)) e.status = "in-progress";
+
+  if (/\byesterday\b|\bkal\b/.test(low)) e.date = addDays(baseDay, -1);
+  let tm = text.match(/\b([01]?\d|2[0-3]):([0-5]\d)\b/);
+  if (tm) e.time = `${pad(tm[1])}:${tm[2]}`;
+  else if ((tm = low.match(/\b(1[0-2]|0?[1-9])\s?(am|pm)\b/))) {
+    let h = Number(tm[1]) % 12; if (tm[2] === "pm") h += 12; e.time = `${pad(h)}:00`;
+  }
+
+  let title = text.replace(/^(today|aaj|yesterday|kal)\b[,:]?\s*/i, "").replace(/^(i|maine|we)\s+/i, "");
+  title = title.replace(/\bpassword\s*[:=]\s*\S+/gi, "password [redacted]");
+  if (title.length > 80) {
+    const cut = title.slice(0, 80);
+    e.details = title;
+    title = cut.slice(0, cut.lastIndexOf(" ") > 40 ? cut.lastIndexOf(" ") : 80) + "…";
+  }
+  e.title = title.charAt(0).toUpperCase() + title.slice(1);
+  return e;
+}
+function readLocal(note, baseDay) {
+  return note.split(/\n+|;\s+/).map((s) => s.trim()).filter((s) => s.length > 2).map((s) => readOne(s, baseDay));
+}
+
+/* ---------- Composer ---------- */
+async function readNote() {
+  const note = $("#note").value.trim();
+  if (!note) { toast("Write what you worked on first"); $("#note").focus(); return; }
+  const btn = $("#parse-btn"); btn.disabled = true; btn.textContent = aiOn ? "Claude is reading…" : "Reading…";
+  const base = selDay;
+  let out = null;
+  if (aiOn) {
+    try { out = await api("POST", "/api/ai/parse", { text: note, today: base }); }
+    catch (err) { toast(`Claude could not read it (${err.message}). Used offline reader.`); }
+  }
+  if (!Array.isArray(out) || !out.length) out = readLocal(note, base);
+  drafts = out.map((d) => ({ ...blank(), ...d, date: d.date || base }));
+  editingId = null;
+  btn.disabled = false; btn.textContent = "Read my note";
+  renderDrafts();
+}
+function blank() { return { title: "", details: "", category: "other", env: [], cms: [], region: [], tickets: [], status: "done", date: selDay, time: "" }; }
+
+function draftHtml(d, i) {
+  const tg = (group, list, vals) => list.map((v) => `<button type="button" class="tg" data-i="${i}" data-g="${group}" data-v="${esc(v)}" aria-pressed="${vals.includes(v)}">${esc(v)}</button>`).join("");
+  return `<div class="draft" data-i="${i}">
+    <input class="f-title" id="d-title-${i}" data-k="title" value="${esc(d.title)}" placeholder="What did you do?" aria-label="Title">
+    <textarea id="d-det-${i}" data-k="details" placeholder="Details (optional): build number, Helm revision, notes" aria-label="Details">${esc(d.details)}</textarea>
+    <div class="fields">
+      <label>Category<select id="d-cat-${i}" data-k="category">${Object.entries(CATS).map(([k, v]) => `<option value="${k}" ${k === d.category ? "selected" : ""}>${v}</option>`).join("")}</select></label>
+      <label>Status<select id="d-st-${i}" data-k="status">${Object.entries(STATUSES).map(([k, v]) => `<option value="${k}" ${k === d.status ? "selected" : ""}>${v}</option>`).join("")}</select></label>
+      <label>Date<input type="date" id="d-date-${i}" data-k="date" value="${esc(d.date)}"></label>
+      <label>Time<input type="time" id="d-time-${i}" data-k="time" value="${esc(d.time)}"></label>
+      <label>Tickets / PRs<input id="d-tix-${i}" data-k="tickets" value="${esc((d.tickets || []).join(", "))}" placeholder="MOMO-123, PR 30620"></label>
+    </div>
+    <div class="toggles"><span class="lbl">Env</span>${tg("env", ENVS, d.env || [])}</div>
+    <div class="toggles"><span class="lbl">CMS</span>${tg("cms", CMSES, d.cms || [])}</div>
+    <div class="toggles"><span class="lbl">Region</span>${tg("region", REGIONS, d.region || [])}
+      ${drafts.length > 1 ? `<button type="button" class="btn ghost" data-remove="${i}" style="margin-left:auto">Remove</button>` : ""}</div>
+  </div>`;
+}
+function renderDrafts() {
+  $("#drafts").innerHTML = drafts.map(draftHtml).join("");
+  $("#draft-actions").hidden = !drafts.length;
+  $("#save-btn").textContent = editingId ? "Save changes" : drafts.length > 1 ? `Save ${drafts.length} entries` : "Save to log";
+  $("#draft-hint").textContent = editingId ? "Editing an entry" : drafts.length ? "Check the details, then save" : "";
+  const first = $("#drafts .f-title"); if (first && editingId) first.focus();
+}
+$("#drafts").addEventListener("input", (ev) => {
+  const k = ev.target.dataset.k; if (!k) return;
+  const i = Number(ev.target.closest(".draft").dataset.i);
+  drafts[i][k] = k === "tickets" ? ev.target.value.split(",").map((s) => s.trim()).filter(Boolean) : ev.target.value;
+});
+$("#drafts").addEventListener("click", (ev) => {
+  const t = ev.target;
+  if (t.dataset.remove !== undefined) { drafts.splice(Number(t.dataset.remove), 1); renderDrafts(); return; }
+  if (!t.dataset.g) return;
+  const d = drafts[Number(t.dataset.i)], g = t.dataset.g, v = t.dataset.v;
+  d[g] = d[g].includes(v) ? d[g].filter((x) => x !== v) : [...d[g], v];
+  t.setAttribute("aria-pressed", d[g].includes(v));
+});
+async function saveDrafts() {
+  if (!serverOk) { toast("Start the server first (start.bat)"); return; }
+  const valid = drafts.filter((d) => d.title.trim());
+  if (!valid.length) { toast("Give the entry a title"); return; }
+  try {
+    if (editingId) await api("PUT", `/api/entries/${editingId}`, valid[0]);
+    else for (const d of valid) await api("POST", "/api/entries", { ...d, source: aiOn ? "claude" : "manual" });
+  } catch (err) { toast(`Could not save: ${err.message}`); return; }
+  toast(editingId ? "Entry updated" : valid.length > 1 ? `${valid.length} entries saved` : "Saved to your log");
+  if (!editingId) { $("#note").value = ""; selDay = valid[0].date || selDay; }
+  drafts = []; editingId = null; renderDrafts(); load();
+}
+
+/* ---------- Timeline ---------- */
+function tagsHtml(e) {
+  const t = [`<span class="tag cat" style="--cat:var(--c-${e.category})">${esc(CATS[e.category] || e.category)}</span>`];
+  (e.env || []).forEach((v) => t.push(`<span class="tag env-${esc(v)}">${esc(v.toUpperCase())}</span>`));
+  (e.cms || []).forEach((v) => t.push(`<span class="tag">${esc(v)}</span>`));
+  (e.region || []).forEach((v) => t.push(`<span class="tag">${esc(v)}</span>`));
+  (e.tickets || []).forEach((v) => t.push(`<span class="tag">${esc(v)}</span>`));
+  if (e.status && e.status !== "done") t.push(`<span class="tag st-${esc(e.status)}">${esc(STATUSES[e.status])}</span>`);
+  if (e.source === "claude-code") t.push(`<span class="tag src" title="Logged from a Claude Code session">via Claude Code</span>`);
+  return t.join("");
+}
+function renderTimeline() {
+  const dayEntries = entries.filter((e) => e.date === selDay).sort((a, b) => (a.time || "").localeCompare(b.time || ""));
+  const cats = [...new Set(dayEntries.map((e) => e.category))];
+  if (filter !== "all" && !cats.includes(filter)) filter = "all";
+  $("#filters").innerHTML = dayEntries.length ? [`<button type="button" class="fchip" data-f="all" aria-pressed="${filter === "all"}">All ${dayEntries.length}</button>`]
+    .concat(cats.map((c) => `<button type="button" class="fchip" data-f="${c}" aria-pressed="${filter === c}"><i style="background:var(--c-${c})"></i>${CATS[c]} ${dayEntries.filter((e) => e.category === c).length}</button>`)).join("") : "";
+  const shown = filter === "all" ? dayEntries : dayEntries.filter((e) => e.category === filter);
+  const isToday = selDay === today();
+  $("#day-h").firstChild.textContent = isToday ? "Today" : selDay === addDays(today(), -1) ? "Yesterday" : fmtDay(selDay, { weekday: "long" });
+  $("#day-sub").textContent = fmtDay(selDay, { day: "numeric", month: "long", year: "numeric" }).toUpperCase();
+  $("#next-day").disabled = isToday;
+  if (!shown.length) {
+    $("#timeline").innerHTML = `<li class="empty">${serverOk ? (isToday ? "Nothing logged today yet. Write your first task above, one line per task." : "Nothing logged on this day.") : "Can't reach the server. Run start.bat to see your log."}</li>`;
+    return;
+  }
+  $("#timeline").innerHTML = shown.map((e) => `<li class="ev" style="--cat:var(--c-${e.category})">
+      <span class="t">${esc(e.time || "--:--")}</span>
+      <span class="rail"><b></b></span>
+      <div class="body">
+        <div class="row" style="flex-wrap:nowrap;align-items:flex-start"><div class="ttl">${esc(e.title)}</div>
+          <span class="acts"><button type="button" data-edit="${e.id}">Edit</button><button type="button" data-del="${e.id}">Delete</button></span></div>
+        ${e.details ? `<div class="det">${esc(e.details)}</div>` : ""}
+        <div class="tags">${tagsHtml(e)}</div>
+      </div></li>`).join("");
+}
+let pendingDelete = null;
+$("#timeline").addEventListener("click", async (ev) => {
+  const ed = ev.target.dataset.edit, del = ev.target.dataset.del;
+  if (ed) {
+    const e = entries.find((x) => x.id === ed);
+    drafts = [{ ...blank(), ...e }]; editingId = ed; renderDrafts();
+    $(".composer").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  if (del) {
+    if (pendingDelete !== del) { pendingDelete = del; ev.target.textContent = "Confirm delete"; setTimeout(() => { if (pendingDelete === del) { pendingDelete = null; ev.target.textContent = "Delete"; } }, 3000); return; }
+    pendingDelete = null;
+    try { await api("DELETE", `/api/entries/${del}`); toast("Entry deleted"); load(); } catch (err) { toast(`Could not delete: ${err.message}`); }
+  }
+});
+$("#filters").addEventListener("click", (ev) => { const f = ev.target.closest("[data-f]"); if (f) { filter = f.dataset.f; renderTimeline(); } });
+
+/* ---------- Week + heatmap + streak ---------- */
+function renderStats() {
+  const since = addDays(today(), -6);
+  const wk = entries.filter((e) => e.date >= since && e.date <= today());
+  const deploys = wk.filter((e) => e.category === "deploy").length;
+  const tickets = new Set(wk.flatMap((e) => e.tickets || [])).size;
+  const prod = wk.filter((e) => (e.env || []).includes("prod")).length;
+  $("#stats").innerHTML = [[wk.length, "entries logged"], [deploys, "deployments"], [tickets, "tickets and PRs"], [prod, "prod changes", "prod"]]
+    .map(([n, l, c]) => `<div class="stat ${c || ""}"><div class="n">${n}</div><div class="l">${l}</div></div>`).join("");
+  const counts = {}; wk.forEach((e) => counts[e.category] = (counts[e.category] || 0) + 1);
+  const keys = Object.keys(counts).sort((a, b) => counts[b] - counts[a]);
+  $("#catbar").innerHTML = keys.map((k) => `<span style="--cat:var(--c-${k});width:${(counts[k] / wk.length) * 100}%" title="${CATS[k]}: ${counts[k]}"></span>`).join("");
+  $("#catlegend").innerHTML = keys.length ? keys.map((k) => `<span style="--cat:var(--c-${k})"><i></i>${CATS[k]} ${counts[k]}</span>`).join("") : `<span>No entries in the last 7 days.</span>`;
+}
+function renderHeat() {
+  const counts = {}; entries.forEach((e) => counts[e.date] = (counts[e.date] || 0) + 1);
+  const t = fromIso(today());
+  const start = new Date(t); start.setDate(t.getDate() - ((t.getDay() + 6) % 7) - 19 * 7); // Monday, 20 weeks back
+  let html = "", lastMonth = -1, total = 0;
+  for (let w = 0; w < 20; w++) {
+    const wkStart = new Date(start); wkStart.setDate(start.getDate() + w * 7);
+    const m = wkStart.getMonth();
+    html += `<span class="m" style="grid-column:${w + 1}">${m !== lastMonth ? wkStart.toLocaleDateString("en-GB", { month: "short" }) : ""}</span>`;
+    lastMonth = m;
+    for (let d = 0; d < 7; d++) {
+      const day = new Date(wkStart); day.setDate(wkStart.getDate() + d);
+      const k = iso(day), n = counts[k] || 0; total += n;
+      const lvl = n === 0 ? "" : n === 1 ? "l1" : n <= 3 ? "l2" : n <= 5 ? "l3" : "l4";
+      html += `<button type="button" class="c ${lvl} ${k === selDay ? "sel" : ""} ${day > t ? "future" : ""}" style="grid-column:${w + 1};grid-row:${d + 2}" data-day="${k}" title="${fmtDay(k, { weekday: "short", day: "numeric", month: "short" })}: ${n} ${n === 1 ? "entry" : "entries"}" aria-label="${k}, ${n} entries"></button>`;
+    }
+  }
+  $("#heat").innerHTML = html;
+  $("#heat-total").textContent = `${total} entries in 20 weeks`;
+}
+$("#heat").addEventListener("click", (ev) => { const d = ev.target.dataset.day; if (d) { selDay = d; render(); } });
+function renderStreak() {
+  const days = new Set(entries.map((e) => e.date));
+  let d = today(), n = 0;
+  if (!days.has(d)) d = addDays(d, -1);
+  for (let guard = 0; guard < 400; guard++) {
+    const wd = fromIso(d).getDay();
+    if (wd === 0 || wd === 6) { d = addDays(d, -1); continue; }
+    if (!days.has(d)) break;
+    n++; d = addDays(d, -1);
+  }
+  $("#streak").textContent = n;
+}
+
+/* ---------- Assistant ---------- */
+const line = (e) => {
+  const where = [(e.cms || []).join("+"), (e.env || []).join("/"), (e.region || []).join("+")].filter(Boolean).join(" ");
+  const tix = (e.tickets || []).length ? ` (${e.tickets.join(", ")})` : "";
+  const st = e.status && e.status !== "done" ? ` [${STATUSES[e.status]}]` : "";
+  return `- ${e.title}${where ? ` · ${where}` : ""}${tix}${st}`;
+};
+function lastWorkDayBefore(day) {
+  const earlier = [...new Set(entries.map((e) => e.date))].filter((d) => d < day).sort().reverse();
+  return earlier[0] || addDays(day, -1);
+}
+function standupLocal() {
+  const t = today(), prev = lastWorkDayBefore(t);
+  const byTime = (a, b) => (a.time || "").localeCompare(b.time || "");
+  const p = entries.filter((e) => e.date === prev).sort(byTime), td = entries.filter((e) => e.date === t).sort(byTime);
+  const carry = p.filter((e) => e.status === "in-progress");
+  const blockers = entries.filter((e) => e.status === "blocked" && e.date >= addDays(t, -7));
+  return [
+    `Standup – ${fmtDay(t, { weekday: "short", day: "numeric", month: "short" })}`, "",
+    `${prev === addDays(t, -1) ? "Yesterday" : fmtDay(prev, { weekday: "long" })}:`, ...(p.length ? p.map(line) : ["- Nothing logged"]), "",
+    "Today:", ...(td.length || carry.length ? [...carry.map((e) => line({ ...e, status: "in-progress" }).replace(" [In progress]", " (continuing)")), ...td.map(line)] : ["- (add today's plan)"]), "",
+    "Blockers:", ...(blockers.length ? blockers.map(line) : ["- None"]),
+  ].join("\n");
+}
+function weeklyLocal() {
+  const t = today(), since = addDays(t, -6);
+  const wk = entries.filter((e) => e.date >= since && e.date <= t).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+  if (!wk.length) return "No entries in the last 7 days.";
+  const by = {}; wk.forEach((e) => (by[e.category] = by[e.category] || []).push(e));
+  const prod = wk.filter((e) => (e.env || []).includes("prod")).length;
+  const out = [`Weekly report · ${fmtDay(since, { day: "numeric", month: "short" })} – ${fmtDay(t, { day: "numeric", month: "short", year: "numeric" })}`,
+    `${wk.length} items · ${(by.deploy || []).length} deployments · ${prod} prod changes`, ""];
+  Object.keys(CATS).filter((k) => by[k]).forEach((k) => {
+    out.push(`${CATS[k]} (${by[k].length})`);
+    by[k].forEach((e) => out.push(`${line(e)} · ${fmtDay(e.date, { day: "numeric", month: "short" })}`));
+    out.push("");
+  });
+  const open = wk.filter((e) => e.status === "in-progress" || e.status === "blocked");
+  if (open.length) { out.push("Still open"); open.forEach((e) => out.push(line(e))); }
+  return out.join("\n").trim();
+}
+async function writeWith(kind) {
+  const out = $("#out"); $("#results").innerHTML = "";
+  const local = kind === "standup" ? standupLocal() : weeklyLocal();
+  if (!aiOn) { out.value = local; return; }
+  out.value = "Claude is writing…";
+  const since = addDays(today(), kind === "standup" ? -7 : -6);
+  const instruction = kind === "standup"
+    ? `Write my daily standup for ${today()} in three short sections: Yesterday, Today, Blockers. Yesterday = my last logged working day before today.`
+    : `Write a weekly status report for my manager covering ${since} to ${today()}: one-line summary, then grouped bullets (deployments by CMS/env/region, tickets and PRs, config, incidents), then open items.`;
+  try { out.value = (await api("POST", "/api/ai/write", { instruction, entries: entries.filter((e) => e.date >= since) })).text; }
+  catch (err) { out.value = local; toast(`Claude unavailable (${err.message}). Showing offline version.`); }
+}
+function search(q) {
+  const words = q.toLowerCase().split(/\s+/).filter((w) => w && !["last", "when", "did", "i", "the", "what", "kab", "kiya", "?"].includes(w));
+  const hay = (e) => [e.title, e.details, e.category, CATS[e.category], ...(e.env || []), ...(e.cms || []), ...(e.region || []), ...(e.tickets || []), e.status].join(" ").toLowerCase();
+  return entries.filter((e) => words.every((w) => hay(e).includes(w))).slice(0, 12);
+}
+$("#ask-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const q = $("#ask-input").value.trim(); if (!q) return;
+  const hits = search(q);
+  $("#results").innerHTML = hits.map((e) => `<li><button type="button" data-day="${e.date}"><span class="d">${fmtDay(e.date, { day: "2-digit", month: "short" })}</span><span>${esc(e.title)}</span></button></li>`).join("");
+  if (aiOn) {
+    $("#out").value = "Claude is looking through your log…";
+    try { $("#out").value = (await api("POST", "/api/ai/write", { instruction: `Answer this question from my work log, citing dates: ${q}`, entries: entries.slice(0, 400) })).text; }
+    catch { $("#out").value = hits.length ? `${hits.length} matching entries below.` : "No matching entries."; }
+  } else $("#out").value = hits.length ? `${hits.length} matching ${hits.length === 1 ? "entry" : "entries"} (newest first). Click one to open that day.` : `No entries match "${q}".`;
+});
+$("#results").addEventListener("click", (ev) => { const b = ev.target.closest("[data-day]"); if (b) { selDay = b.dataset.day; render(); window.scrollTo({ top: 0, behavior: "smooth" }); } });
+$("#copy-btn").addEventListener("click", async () => {
+  const v = $("#out").value; if (!v) return;
+  try { await navigator.clipboard.writeText(v); toast("Copied"); } catch { $("#out").select(); toast("Press Ctrl+C to copy"); }
+});
+
+/* ---------- Theme ---------- */
+const THEMES = ["system", "light", "dark"];
+let theme = "system";
+try { theme = localStorage.getItem("dailylog-theme") || "system"; } catch {}
+function applyTheme() {
+  if (theme === "system") document.documentElement.removeAttribute("data-theme"); else document.documentElement.setAttribute("data-theme", theme);
+  $("#theme-btn").textContent = `Theme: ${theme}`;
+}
+$("#theme-btn").addEventListener("click", () => { theme = THEMES[(THEMES.indexOf(theme) + 1) % 3]; try { localStorage.setItem("dailylog-theme", theme); } catch {} applyTheme(); });
+
+/* ---------- Wiring ---------- */
+function render() { renderTimeline(); renderStats(); renderHeat(); renderStreak(); }
+$("#today-label").textContent = fmtDay(today()).toUpperCase();
+$("#parse-btn").addEventListener("click", readNote);
+$("#manual-btn").addEventListener("click", () => { drafts = [blank()]; drafts[0].time = nowTime(); editingId = null; renderDrafts(); $("#drafts .f-title").focus(); });
+$("#discard-btn").addEventListener("click", () => { drafts = []; editingId = null; renderDrafts(); });
+$("#save-btn").addEventListener("click", saveDrafts);
+$("#note").addEventListener("keydown", (ev) => { if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); readNote(); } });
+$("#prev-day").addEventListener("click", () => { selDay = addDays(selDay, -1); render(); });
+$("#next-day").addEventListener("click", () => { if (selDay < today()) { selDay = addDays(selDay, 1); render(); } });
+$("#today-btn").addEventListener("click", () => { selDay = today(); render(); });
+$("#standup-btn").addEventListener("click", () => writeWith("standup"));
+$("#weekly-btn").addEventListener("click", () => writeWith("weekly"));
+applyTheme(); checkAi(); load();
+</script>
+</body>
+</html>

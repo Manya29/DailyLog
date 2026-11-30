@@ -1,0 +1,5 @@
+# Personal log entries stay on this laptop only
+data/
+__pycache__/
+*.pyc
+*.tmp
